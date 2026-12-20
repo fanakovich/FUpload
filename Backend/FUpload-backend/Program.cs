@@ -32,7 +32,8 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("ReactDev", policy =>
     {
-        policy.WithOrigins("https://fupload-iota.vercel.app/")
+        policy.WithOrigins("http://localhost:4000",
+    "https://fupload-iota.vercel.app")
               .AllowAnyHeader()
               .AllowAnyMethod();
     });

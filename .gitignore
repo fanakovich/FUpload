@@ -26,3 +26,7 @@ backend/**/uploads/
 .idea/
 *.suo
 *.user
+# SQLite
+*.db
+*.db-shm
+*.db-wal

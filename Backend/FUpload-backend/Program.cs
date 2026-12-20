@@ -32,7 +32,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("ReactDev", policy =>
     {
-        policy.WithOrigins("http://localhost:4000")
+        policy.WithOrigins("https://fupload-iota.vercel.app/")
               .AllowAnyHeader()
               .AllowAnyMethod();
     });
@@ -40,6 +40,13 @@ builder.Services.AddCors(options =>
 
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.Migrate();
+}
+
 app.UseCors("ReactDev");
 
 // Configure the HTTP request pipeline.

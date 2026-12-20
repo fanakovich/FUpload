@@ -1,0 +1,28 @@
+# React / Node
+frontend/node_modules/
+frontend/dist/
+frontend/.env*
+!frontend/.env.example
+
+# .NET
+backend/**/bin/
+backend/**/obj/
+backend/**/.vs/
+backend/**/*.user
+
+# Development secrets
+backend/**/appsettings.Development.json
+backend/**/secrets.json
+
+# Uploaded files
+backend/**/uploads/
+
+# Local databases
+*.mdf
+*.ldf
+
+# IDE
+.vs/
+.idea/
+*.suo
+*.user

@@ -4,6 +4,18 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+
+
+var dataDirectory = builder.Configuration["RAILWAY_VOLUME_MOUNT_PATH"]
+    ?? builder.Environment.ContentRootPath;
+
+Directory.CreateDirectory(dataDirectory);
+
+var dbPath = Path.Combine(dataDirectory, "FUpload.db");
+
+
+
+
 // Add services to the container.
 
 builder.Services.AddControllers();
@@ -12,9 +24,7 @@ builder.Services.AddOpenApi();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
-    options.UseSqlite(
-        builder.Configuration.GetConnectionString("DefaultConnection"));
- 
+    options.UseSqlite($"Data Source={dbPath}");
 });
 
 

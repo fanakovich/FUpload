@@ -18,10 +18,17 @@ using System.IO;
 public class FileController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly string _uploadsPath;
 
-    public FileController(AppDbContext db)
+    public FileController(AppDbContext db, IConfiguration configuration)
     {
         _db = db;
+        var dataDirectory = configuration["RAILWAY_VOLUME_MOUNT_PATH"]
+        ?? Directory.GetCurrentDirectory();
+
+        _uploadsPath = Path.Combine(dataDirectory, "uploads");
+
+        Directory.CreateDirectory(_uploadsPath);
     }
 
     [HttpPost("FileUpload")]
@@ -48,11 +55,11 @@ public class FileController : ControllerBase
 
         string FileNameInDirectory = Guid.NewGuid() + Path.GetExtension(file.FileName);
 
-        string uploadsPAth = Path.Combine(Directory.GetCurrentDirectory(), "uploads");
+    
 
-        Directory.CreateDirectory(uploadsPAth);
+       
 
-        string uploadFilesDirectory = Path.Combine(uploadsPAth,FileNameInDirectory);
+        string uploadFilesDirectory = Path.Combine(_uploadsPath,FileNameInDirectory);
 
 
         await using (var stream = new FileStream(uploadFilesDirectory, FileMode.Create))
@@ -115,9 +122,10 @@ public class FileController : ControllerBase
         {
             _db.Remove(file);
             await _db.SaveChangesAsync();
+            return StatusCode(410);
         }
 
-        string filePath = Path.Combine(UploadsPath, file.StoredName);
+        string filePath = Path.Combine(_uploadsPath, file.StoredName);
 
         if (!System.IO.File.Exists(filePath))
         {
@@ -146,9 +154,10 @@ public class FileController : ControllerBase
         {
             _db.Remove(file);
             await _db.SaveChangesAsync();
+            return StatusCode(410);
         }
 
-        string filePath = Path.Combine(UploadsPath, file.StoredName);
+        string filePath = Path.Combine(_uploadsPath, file.StoredName);
 
         if (!System.IO.File.Exists(filePath))
         {

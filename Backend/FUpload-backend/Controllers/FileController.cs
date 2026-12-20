@@ -45,7 +45,7 @@ public class FileController : ControllerBase
         long fileWeight = file.Length;
 
         DateTime createdAt = DateTime.UtcNow;
-        DateTime expiredAt = createdAt.AddHours(48);
+        DateTime expiredAt = createdAt.AddHours(8);
 
         byte[] bytes = RandomNumberGenerator.GetBytes(32);
         string token = Convert.ToHexString(bytes);

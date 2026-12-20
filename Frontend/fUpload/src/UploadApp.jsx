@@ -75,7 +75,7 @@ export default function UploadApp() {
     setUploadError("");
 
     try {
-      const response = await axios.post("https://localhost:7077/api/File/FileUpload", formData, {
+      const response = await axios.post("https://fupload-production.up.railway.app/api/File/FileUpload", formData, {
         onUploadProgress: (event) => {
           if (event.total) setUploadProgress(Math.round((event.loaded / event.total) * 100));
         },

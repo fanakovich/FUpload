@@ -38,7 +38,7 @@ export default function DownloadPage() {
 
 const handleDownload = () => {
 
-window.location.href = `https://localhost:7077/api/File/download/${token}`;
+window.location.href = `https://fupload-production.up.railway.app/api/File/download/${token}`;
 
 }
 
@@ -54,7 +54,7 @@ useEffect(() =>
 const getInfo = async () =>
 {
     try {
-    const response = await axios.get(`https://localhost:7077/api/File/getInfo/${token}`);
+    const response = await axios.get(`https://fupload-production.up.railway.app/api/File/getInfo/${token}`);
 
     setFileName(response.data.fileName);
     setCreatedAt(response.data.createdAt);

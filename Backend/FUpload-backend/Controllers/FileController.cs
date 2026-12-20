@@ -1,34 +1,31 @@
+using FUpload_backend;
 using FUpload_backend.DTO;
 using FUpload_backend.Models;
-using Microsoft.AspNetCore.Http.HttpResults;
+using Amazon.S3;
+using Amazon.S3.Model;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Identity.Client;
-using Microsoft.IdentityModel.Tokens;
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Text;
 using System.Security.Cryptography;
-using FUpload_backend;
-using System.IO;
-
+using System.Net;
 
 [Route("api/[controller]")]
 [ApiController]
 public class FileController : ControllerBase
 {
     private readonly AppDbContext _db;
-    private readonly string _uploadsPath;
+    private readonly IAmazonS3 _s3;
+    private readonly string _bucketName;
 
-    public FileController(AppDbContext db, IConfiguration configuration)
+    public FileController(
+        AppDbContext db,
+        IAmazonS3 s3,
+        IConfiguration configuration)
     {
         _db = db;
-        var dataDirectory = configuration["RAILWAY_VOLUME_MOUNT_PATH"]
-        ?? Directory.GetCurrentDirectory();
+        _s3 = s3;
 
-        _uploadsPath = Path.Combine(dataDirectory, "uploads");
-
-        Directory.CreateDirectory(_uploadsPath);
+        _bucketName = configuration["AWS_S3_BUCKET_NAME"]
+            ?? throw new InvalidOperationException("Bucket name is missing");
     }
 
     [HttpPost("FileUpload")]
@@ -36,13 +33,13 @@ public class FileController : ControllerBase
     {
         IFormFile file = request.File;
 
-        if (file == null || file.Length == 0 || file.Length > 500*1000*1000)
+        if (file == null || file.Length == 0 || file.Length > 500 * 1000 * 1000)
         {
-            return BadRequest(new { message = "Файл привышает заданный лимит в 500мб или пустой" });
+            return BadRequest(new
+            {
+                message = "Файл превышает заданный лимит в 500 МБ или пустой"
+            });
         }
-
-
-
 
         string fileName = file.FileName;
         long fileWeight = file.Length;
@@ -53,132 +50,133 @@ public class FileController : ControllerBase
         byte[] bytes = RandomNumberGenerator.GetBytes(32);
         string token = Convert.ToHexString(bytes);
 
-        string FileNameInDirectory = Guid.NewGuid() + Path.GetExtension(file.FileName);
+        string storedName = Guid.NewGuid() + Path.GetExtension(file.FileName);
 
-    
-
-       
-
-        string uploadFilesDirectory = Path.Combine(_uploadsPath,FileNameInDirectory);
-
-
-        await using (var stream = new FileStream(uploadFilesDirectory, FileMode.Create))
+        await using (var stream = file.OpenReadStream())
         {
-            await file.CopyToAsync(stream);
+            await _s3.PutObjectAsync(new PutObjectRequest
+            {
+                BucketName = _bucketName,
+                Key = storedName,
+                InputStream = stream,
+                ContentType = "application/octet-stream"
+            });
         }
 
-        UploadFiles newUploadFile = new UploadFiles {
+        UploadFiles newUploadFile = new UploadFiles
+        {
             FileName = fileName,
             FileWeight = fileWeight,
             Token = token,
             CreatedAt = createdAt,
             ExpiredAt = expiredAt,
-            StoredName = FileNameInDirectory
-
+            StoredName = storedName
         };
 
-        Console.WriteLine(token);
         try
         {
             await _db.AddAsync(newUploadFile);
             await _db.SaveChangesAsync();
         }
-        catch (DbUpdateException ex)
+        catch
         {
-            Console.WriteLine(ex.InnerException?.Message);
+            await _s3.DeleteObjectAsync(_bucketName, storedName);
             throw;
         }
-        
 
+        string? downloadLink = Url.Link(
+            "DownloadFile",
+            new { token = token }
+        );
 
-        string? downloadLink = Url.Link("DownloadFile", new { token = token });
-
-
-
-        return Ok( new
+        return Ok(new
         {
             DownloadUrl = downloadLink,
-            Token = token,
+            Token = token
         });
-
     }
 
-    private readonly string UploadsPath = Path.Combine(Directory.GetCurrentDirectory(),"uploads");
-
-
-
-    [HttpGet("download/{token}", Name ="DownloadFile")]
+    [HttpGet("download/{token}", Name = "DownloadFile")]
     public async Task<IActionResult> DownloadFile(string token)
     {
-        var file = await _db.UploadFiles.FirstOrDefaultAsync(t => t.Token == token);
+        var file = await _db.UploadFiles
+            .FirstOrDefaultAsync(t => t.Token == token);
 
         if (file == null)
-        {
             return NotFound();
-        }
-
 
         if (file.ExpiredAt <= DateTime.UtcNow)
         {
+            await _s3.DeleteObjectAsync(_bucketName, file.StoredName);
+
             _db.Remove(file);
             await _db.SaveChangesAsync();
+
             return StatusCode(410);
         }
 
-        string filePath = Path.Combine(_uploadsPath, file.StoredName);
+        try
+        {
+            var s3Object = await _s3.GetObjectAsync(
+                _bucketName,
+                file.StoredName
+            );
 
-        if (!System.IO.File.Exists(filePath))
+            HttpContext.Response.RegisterForDispose(s3Object);
+
+            return File(
+                s3Object.ResponseStream,
+                "application/octet-stream",
+                file.FileName
+            );
+        }
+        catch (AmazonS3Exception ex) when (
+            ex.StatusCode == HttpStatusCode.NotFound ||
+            ex.ErrorCode == "NoSuchKey")
         {
             return NotFound();
         }
-
-
-
-        return PhysicalFile(filePath,"application/octet-stream",file.FileName);
     }
-
 
     [HttpGet("getInfo/{token}")]
     public async Task<IActionResult> GetInfoFile(string token)
     {
-
-        var file = await _db.UploadFiles.FirstOrDefaultAsync(t => t.Token == token);
+        var file = await _db.UploadFiles
+            .FirstOrDefaultAsync(t => t.Token == token);
 
         if (file == null)
-        {
             return NotFound();
-        }
-
 
         if (file.ExpiredAt <= DateTime.UtcNow)
         {
+            await _s3.DeleteObjectAsync(_bucketName, file.StoredName);
+
             _db.Remove(file);
             await _db.SaveChangesAsync();
+
             return StatusCode(410);
         }
 
-        string filePath = Path.Combine(_uploadsPath, file.StoredName);
-
-        if (!System.IO.File.Exists(filePath))
+        try
+        {
+            await _s3.GetObjectMetadataAsync(
+                _bucketName,
+                file.StoredName
+            );
+        }
+        catch (AmazonS3Exception ex) when (
+            ex.StatusCode == HttpStatusCode.NotFound ||
+            ex.ErrorCode == "NoSuchKey")
         {
             return NotFound();
         }
 
-        var expiredAt = file.ExpiredAt;
-        var createdAt = file.CreatedAt;
-        var fileName = file.FileName;
-        var fileWeight = file.FileWeight;
-
         return Ok(new
         {
-            ExpiredAt = expiredAt,
-            CreatedAt = createdAt,
-            FileName = fileName,
-            FileWeight = fileWeight
+            ExpiredAt = file.ExpiredAt,
+            CreatedAt = file.CreatedAt,
+            FileName = file.FileName,
+            FileWeight = file.FileWeight
         });
-
     }
-
-
-
 }
